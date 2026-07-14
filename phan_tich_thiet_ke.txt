@@ -1,0 +1,43 @@
+BÁO CÁO THIẾT KẾ MÔ HÌNH QUAN HỆ - HỆ THỐNG QUẢN LÝ KHÓA HỌC
+
+
+1. SƠ ĐỒ QUAN HỆ THỰC THỂ (ENTITY-RELATIONSHIP)
+
+Student (1)                Enrollment (N)                Course (1)
++-------------+            +----------------+            +-------------+
+| id (PK)     |<---------- | id (PK)        | ---------->| id (PK)     |
+| full_name   |   1    N   | student_id (FK)|   N     1  | name        |
+| status      |            | course_id (FK) |            | max_students|
++-------------+            | enrolled_at    |            +-------------+
+                            +----------------+
+
+Diễn giải:
+- Student và Course là hai thực thể chính, không có quan hệ trực tiếp với nhau.
+- Enrollment là bảng trung gian vật lý, đóng vai trò cầu nối, biến 1 quan hệ N-N (Student - Course) thành 2 quan hệ 1-N riêng biệt: Student (1) - Enrollment (N) và Course (1) - Enrollment (N).
+- Mỗi bản ghi Enrollment đại diện cho đúng một lượt đăng ký của một sinh viên vào một khóa học, tại một thời điểm (enrolled_at).
+
+
+2. XÁC ĐỊNH VỊ TRÍ ĐẶT KHÓA NGOẠI (FOREIGN KEY)
+
+Bảng con (Child Table) bắt buộc chứa khóa ngoại là Enrollment, với hai cột khóa ngoại:
+- student_id tham chiếu đến students.id
+- course_id tham chiếu đến courses.id
+
+Lý do:
+- Trong quan hệ 1-N, khóa ngoại luôn được đặt ở bảng phía "N" (bảng con), vì mỗi bản ghi ở bảng con chỉ được phép trỏ về đúng một bản ghi ở bảng cha. Enrollment nằm ở phía "N" trong cả hai quan hệ 1-N thành phần (so với Student và so với Course).
+- Không thể đặt khóa ngoại ở Student hoặc Course, vì một sinh viên có thể có nhiều khóa học và một khóa học có nhiều sinh viên - nếu đặt FK ở Student hoặc Course thì mỗi bản ghi chỉ lưu được một giá trị duy nhất, không thể biểu diễn quan hệ N-N.
+- Việc khai báo FK vật lý (ForeignKey("students.id"), ForeignKey("courses.id")) tại tầng CSDL đảm bảo tính toàn vẹn tham chiếu: MySQL sẽ tự động từ chối chèn một bản ghi Enrollment có student_id hoặc course_id không tồn tại trong bảng gốc, ngăn chặn dữ liệu rác.
+
+
+3. CƠ CHẾ ĐỒNG BỘ HAI CHIỀU CỦA ORM (BACK_POPULATES)
+
+back_populates cho phép hai relationship() ở hai model khác nhau "biết về nhau" và tự động đồng bộ khi một phía thay đổi, mà không cần lập trình viên tự tay cập nhật cả hai chiều.
+
+Trong hệ thống này:
+- Student.enrollments đồng bộ hai chiều với Enrollment.student: khi truy cập student.enrollments, ORM trả về danh sách các bản ghi Enrollment mà sinh viên đó tham gia; ngược lại từ một bản ghi enrollment.student trả về đúng đối tượng Student sở hữu nó.
+- Course.enrollments đồng bộ hai chiều với Enrollment.course, tương tự như trên.
+- Ngoài ra, để tiện truy cập nhanh danh sách khóa học của sinh viên (và ngược lại) mà không cần đi qua Enrollment thủ công, hệ thống cấu hình thêm một cặp relationship phụ dùng secondary="enrollments":
+  + Student.courses <-> Course.students
+  + Cặp relationship này chỉ nhằm mục đích đọc nhanh (.courses, .students), nên được đánh dấu viewonly=True để tránh xung đột khi ORM cùng lúc quản lý cả object Enrollment (association object) lẫn liên kết secondary trên cùng một bảng vật lý.
+
+Nhờ back_populates, lập trình viên có thể gọi student.courses để lấy danh sách khóa học, hoặc course.students để lấy danh sách sinh viên, mà không cần viết thêm truy vấn JOIN thủ công - SQLAlchemy tự sinh câu lệnh SQL cần thiết dựa trên cấu hình quan hệ đã khai báo.
